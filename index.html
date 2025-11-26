@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Database: Pearl Rakaru</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    
+    <style>
+        :root {
+            --bg-color: #050505;
+            --text-color: #c9d1d9;
+            --accent-color: #00ffcc; /* Cyber Green */
+            --warn-color: #d2a8ff;   /* Cyber Purple */
+            --danger-color: #ff7b72; /* Error Red */
+            --love-color: #ff7b72;   /* Pink/Red for Anniversary */
+            --card-bg: #0d1117;
+            --font-mono: 'Courier New', Courier, monospace;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-mono);
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            line-height: 1.6;
+        }
+
+        /* --- AUDIO WIDGET --- */
+        #music-widget {
+            position: fixed;
+            top: 20px; right: 20px;
+            background: rgba(13, 17, 23, 0.9);
+            border: 1px solid var(--accent-color);
+            padding: 10px 15px;
+            border-radius: 30px;
+            z-index: 10000;
+            display: none; /* Hidden until decrypted */
+            align-items: center;
+            cursor: pointer;
+            font-size: 0.8rem;
+            backdrop-filter: blur(5px);
+            box-shadow: 0 0 15px rgba(0, 255, 204, 0.2);
+            transition: all 0.3s ease;
+        }
+        #music-widget:hover { transform: scale(1.05); box-shadow: 0 0 25px var(--accent-color); }
+
+        .equalizer { display: flex; gap: 3px; margin-right: 10px; height: 15px; align-items: flex-end; }
+        .bar { width: 3px; background-color: var(--accent-color); animation: bounce 1s infinite; }
+        .bar:nth-child(1) { animation-duration: 0.6s; height: 40%; }
+        .bar:nth-child(2) { animation-duration: 0.8s; height: 80%; }
+        .bar:nth-child(3) { animation-duration: 1.1s; height: 50%; }
+        .bar:nth-child(4) { animation-duration: 0.7s; height: 90%; }
+
+        @keyframes bounce { 0%, 100% { height: 20%; } 50% { height: 100%; } }
+        .paused .bar { animation-play-state: paused; height: 20% !important; background-color: #8b949e; }
+        .paused { border-color: #8b949e !important; color: #8b949e !important; }
+
+        /* --- DECRYPTION SCREEN --- */
+        #decrypt-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: #000;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        .lock-icon { font-size: 2rem; margin-bottom: 20px; color: var(--danger-color); letter-spacing: 2px; }
+        .decrypt-btn {
+            background: transparent;
+            color: var(--accent-color);
+            border: 1px solid var(--accent-color);
+            padding: 15px 40px;
+            font-family: var(--font-mono);
+            font-size: 1.2rem;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .decrypt-btn:hover { background: var(--accent-color); color: #000; box-shadow: 0 0 20px var(--accent-color); }
+
+        /* --- MAIN INTERFACE --- */
+        #main-interface { display: none; opacity: 0; transition: opacity 2s; }
+
+        /* --- HERO --- */
+        .hero {
+            height: 85vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            border-bottom: 1px solid #30363d;
+        }
+        .typing-container { font-size: 1.5rem; border-right: 2px solid var(--accent-color); white-space: nowrap; overflow: hidden; animation: blink 0.75s step-end infinite; max-width: 100%; }
+        .sub-hero { color: #8b949e; margin-top: 20px; font-size: 0.9rem; opacity: 0; transition: opacity 2s ease-in; }
+        .container { max-width: 800px; margin: 0 auto; padding: 50px 20px; }
+        h2.section-title { border-bottom: 1px solid #30363d; padding-bottom: 10px; margin-top: 80px; margin-bottom: 30px; color: var(--accent-color); font-size: 1.2rem; text-transform: uppercase; letter-spacing: 2px; }
+
+        /* --- MODULES --- */
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; }
+        .stat-card { background: var(--card-bg); border: 1px solid #30363d; padding: 20px; border-radius: 4px; text-align: center; }
+        .stat-number { font-size: 2rem; font-weight: bold; display: block; color: #fff; }
+        .stat-label { font-size: 0.8rem; color: #8b949e; }
+
+        /* --- LOGS --- */
+        .terminal-window { background-color: #010409; border: 1px solid #30363d; border-radius: 4px; padding: 15px; height: 300px; overflow-y: auto; font-size: 0.85rem; box-shadow: inset 0 0 20px rgba(0,0,0,0.5); }
+        .log-entry { margin-bottom: 10px; border-bottom: 1px solid #21262d; padding-bottom: 5px; }
+        .timestamp { color: #8b949e; margin-right: 10px; font-weight: bold; }
+        .log-info { color: var(--accent-color); }
+        .log-warn { color: var(--warn-color); }
+        .log-error { color: var(--danger-color); }
+        .log-heart { color: var(--love-color); text-shadow: 0 0 8px rgba(255, 123, 114, 0.3); } 
+
+        /* --- CHIPS --- */
+        .tech-stack { display: flex; flex-wrap: wrap; gap: 10px; }
+        .chip { background: rgba(0, 255, 204, 0.05); border: 1px solid var(--accent-color); color: var(--accent-color); padding: 8px 16px; border-radius: 20px; font-size: 0.85rem; transition: 0.3s; cursor: default; }
+        .chip:hover { background: var(--accent-color); color: #000; }
+
+        /* --- JSON LETTER --- */
+        .json-container { background: #0d1117; border-left: 3px solid var(--warn-color); padding: 20px; font-family: 'Courier New', monospace; white-space: pre-wrap; color: #e6edf3; font-size: 0.9rem; line-height: 1.5; }
+        .key { color: #79c0ff; } .string { color: #a5d6ff; } 
+
+        /* --- CERTIFICATE --- */
+        .cert-container { border: 2px double var(--accent-color); padding: 30px; margin-top: 60px; position: relative; background: radial-gradient(circle, #161b22 0%, #000 100%); box-shadow: 0 0 30px rgba(0, 255, 204, 0.1); }
+        .cert-title { text-align: center; font-size: 1.5rem; color: #fff; margin-bottom: 20px; letter-spacing: 3px; }
+        .cert-row { display: flex; justify-content: space-between; border-bottom: 1px solid #30363d; padding: 10px 0; font-size: 0.9rem; }
+        .cert-hash { word-break: break-all; color: #8b949e; font-size: 0.7rem; margin-top: 20px; text-align: center; font-family: monospace; }
+        .stamp { position: absolute; bottom: 20px; right: 20px; border: 3px solid var(--accent-color); color: var(--accent-color); padding: 10px 20px; font-size: 1.2rem; font-weight: bold; transform: rotate(-15deg); opacity: 0.8; }
+
+        /* --- FOOTER --- */
+        .footer { text-align: center; padding: 100px 0; }
+        .deploy-btn { background: transparent; color: var(--accent-color); border: 1px solid var(--accent-color); padding: 15px 40px; font-family: var(--font-mono); font-size: 1.1rem; cursor: pointer; border-radius: 4px; transition: 0.3s; text-transform: uppercase; }
+        .deploy-btn:hover { background: var(--accent-color); color: #000; box-shadow: 0 0 20px var(--accent-color); }
+        .visible { opacity: 1 !important; }
+        @keyframes blink { 50% { border-color: transparent; } }
+    </style>
+</head>
+<body>
+
+    <audio id="bgMusic" preload="auto" loop>
+        <source src="song.mp3" type="audio/mpeg">
+    </audio>
+
+    <div id="music-widget" onclick="toggleAudio()">
+        <div class="equalizer">
+            <div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div>
+        </div>
+        <span id="music-label">AUDIO: OFF</span>
+    </div>
+
+    <div id="decrypt-screen">
+        <div class="lock-icon">🔒 SECURE FILE: PEARL_CIPS.DAT</div>
+        <p style="color: #8b949e; font-size: 0.9rem; margin-bottom: 30px;">ENCRYPTED CONNECTION ESTABLISHED</p>
+        <button class="decrypt-btn" onclick="startDecryption()">[ DECRYPT DATABASE ]</button>
+    </div>
+
+    <div id="main-interface">
+        <div class="hero">
+            <div class="typing-container" id="typewriter"></div>
+            <div class="sub-hero" id="subHero">
+                Subject: Keadimilwe Pearl Rakaru <br>
+                Target Date: Dec 06, 2025 <br>
+                Status: QUALIFICATION VERIFIED
+            </div>
+        </div>
+
+        <div class="container">
+            <h2 class="section-title">> CIPS Analytics</h2>
+            <div class="stats-grid">
+                <div class="stat-card"><span class="stat-number" id="daysCount">0</span><span class="stat-label">Days (Start to Dec 6)</span></div>
+                <div class="stat-card"><span class="stat-number">2024</span><span class="stat-label">Hardest Level</span></div>
+                <div class="stat-card"><span class="stat-number">100%</span><span class="stat-label">Resilience Score</span></div>
+            </div>
+
+            <h2 class="section-title">> /var/log/pearl_history.log</h2>
+            <div class="terminal-window" id="logWindow"></div>
+
+            <h2 class="section-title">> Resilience vs. Difficulty</h2>
+            <div style="background: #0d1117; padding: 20px; border-radius: 4px; border: 1px solid #30363d;">
+                <canvas id="journeyChart"></canvas>
+            </div>
+
+            <h2 class="section-title">> Installed Skills (CIPS)</h2>
+            <div class="tech-stack">
+                <div class="chip">Procurement_Strategy</div>
+                <div class="chip">Global_Supply_Chain</div>
+                <div class="chip">Negotiation_Skills.exe</div>
+                <div class="chip">Ethical_Sourcing</div>
+                <div class="chip">Logistics_Mastery</div>
+                <div class="chip">Strategic_Sourcing</div>
+                <div class="chip">Unbreakable_Willpower</div>
+            </div>
+
+            <h2 class="section-title">> personal_message.json</h2>
+            <div class="json-container" id="jsonLetter"></div>
+
+            <h2 class="section-title">> Digital Asset Generated</h2>
+            <div class="cert-container">
+                <div class="cert-title">CIPS BLOCKCHAIN CERTIFICATE</div>
+                <div class="cert-row"><span>OWNER:</span><span style="color: #fff; font-weight: bold;">Keadimilwe Pearl Rakaru</span></div>
+                <div class="cert-row"><span>QUALIFICATION:</span><span>Professional Diploma in Procurement & Supply</span></div>
+                <div class="cert-row"><span>GRADUATION DATE:</span><span>2025-12-06</span></div>
+                <div class="cert-hash">HASH: 0x4d5_LOVE_AND_RESILIENCE_f8a9c2_PEARL_GRAD_VERIFIED</div>
+                <div class="stamp">VERIFIED</div>
+            </div>
+
+            <div class="footer">
+                <p style="color: #8b949e; margin-bottom: 20px;">System Upgrade Complete.</p>
+                <button class="deploy-btn" onclick="celebrate()">EXECUTE CELEBRATION</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIG ---
+        const START_DATE = new Date("2020-07-28");
+        const GRAD_DATE = new Date("2025-12-06");
+
+        // --- 1. AUDIO & DECRYPTION LOGIC ---
+        function startDecryption() {
+            const btn = document.querySelector('.decrypt-btn');
+            btn.innerText = "ACCESSING...";
+            
+            const audio = document.getElementById('bgMusic');
+            const widget = document.getElementById('music-widget');
+            const label = document.getElementById('music-label');
+            
+            widget.style.display = 'flex'; 
+
+            // Play Audio
+            const playPromise = audio.play();
+            if (playPromise !== undefined) {
+                playPromise.then(_ => {
+                    label.innerText = "PLAYING...";
+                })
+                .catch(error => {
+                    console.log("Audio Error:", error);
+                    label.innerText = "CLICK TO PLAY";
+                    widget.classList.add('paused');
+                });
+            }
+
+            // Transition
+            setTimeout(() => {
+                document.getElementById('decrypt-screen').style.display = 'none';
+                const main = document.getElementById('main-interface');
+                main.style.display = 'block';
+                setTimeout(() => main.classList.add('visible'), 100);
+                typeWriter();
+            }, 1500);
+        }
+
+        function toggleAudio() {
+            const audio = document.getElementById('bgMusic');
+            const label = document.getElementById('music-label');
+            const widget = document.getElementById('music-widget');
+            
+            if (audio.paused) {
+                audio.play();
+                label.innerText = "PLAYING...";
+                widget.classList.remove('paused');
+            } else {
+                audio.pause();
+                label.innerText = "MUTED";
+                widget.classList.add('paused');
+            }
+        }
+
+        // --- 2. UI LOGIC ---
+        const text = "> Initializing CIPS Graduation Protocol...";
+        let i = 0;
+        function typeWriter() {
+            if (i < text.length) {
+                document.getElementById('typewriter').innerHTML += text.charAt(i);
+                i++;
+                setTimeout(typeWriter, 50);
+            } else {
+                document.getElementById('subHero').classList.add('visible');
+                populateLogs();
+            }
+        }
+
+        const diffDays = Math.ceil(Math.abs(GRAD_DATE - START_DATE) / (1000 * 60 * 60 * 24)); 
+        document.getElementById('daysCount').innerText = diffDays;
+
+        const logs = [
+            { time: "2020-07-28", type: "info", msg: "System Start. Enrolled in Procurement program." },
+            { time: "2021-06-15", type: "info", msg: "Year 1 Complete. Logistics Module Loaded." },
+            { time: "2022-11-20", type: "warn", msg: "High CPU Usage detected (Exam Period)." },
+            { time: "2023-03-27", type: "heart", msg: "ANNIVERSARY: Strategic Partnership Formed. (The best day)." },
+            { time: "2023-08-10", type: "info", msg: "Supply Chain modules compiled successfully." },
+            { time: "2024-04-10", type: "error", msg: "ALERT: 2024 Difficulty Spike. Stress levels critical." },
+            { time: "2024-06-01", type: "warn", msg: "System verging on burnout..." },
+            { time: "2024-08-15", type: "info", msg: "Resilience Protocol: You found strength you didn't know you had." },
+            { time: "2024-12-01", type: "info", msg: "The Hardest Year (2024) cleared with Distinction." },
+            { time: "2025-12-06", type: "success", msg: "GRADUATION DAY. MISSION ACCOMPLISHED." }
+        ];
+
+        function populateLogs() {
+            const win = document.getElementById('logWindow');
+            logs.forEach((log, index) => {
+                setTimeout(() => {
+                    let colorClass = log.type === 'error' ? 'log-error' : (log.type === 'warn' ? 'log-warn' : (log.type === 'heart' ? 'log-heart' : 'log-info'));
+                    let icon = log.type === 'error' ? '⚠️' : (log.type === 'warn' ? '⚡' : (log.type === 'heart' ? '❤️' : '>'));
+                    win.innerHTML += `<div class="log-entry"><span class="timestamp">[${log.time}]</span> <span class="${colorClass}">${icon} ${log.msg}</span></div>`;
+                    win.scrollTop = win.scrollHeight; 
+                }, index * 500); 
+            });
+        }
+
+        // --- 3. THE FINAL LETTER ---
+        const loveLetter = {
+            "from": "Rre Baby",
+            "to": "Ithemba Laam",
+            "status": "Overflowing with Pride",
+            "subject": "A Testament to Resilience",
+            "body": "To say I'm proud of you is an understatement. I have saw first hand the rollercoaster of emotions you have been through because of this degree.\n\nThis is more than a piece of paper, it's more than a CIPS degree, it is a testament of your resilience and your hard work. All of those late nights and crush outs have finally paid off.\n\nLook back at everything you have been through and you will realize that no matter what life throws at you from here, you can handle it all. The self doubts, the uncertainty of what the future holds and all of the times you fell actually prepared you for this day, your big day.\n\nHold you head high and remember that you have earned all of this, be proud of the journey you have walked, so much that you have gave it your all.\n\nThe world is your oyster, go out there and show the procurement world that you're ready to make and impact and that you belong. You've got this, I've got you and God got us Ithemba Laam, till the end of time.\n\nOnce again, congratulations my procurement lady, and enjoy your graduation day.",
+            "signed": "Your proud boyfriend (Rre Baby)"
+        };
+
+        const jsonStr = JSON.stringify(loveLetter, null, 4);
+        document.getElementById('jsonLetter').innerHTML = jsonStr
+            .replace(/"key"/g, '<span class="key">"key"</span>')
+            .replace(/".*?"/g, match => {
+                if (match.includes(":")) return `<span class="key">${match}</span>`; 
+                return `<span class="string">${match}</span>`; 
+            })
+            .replace(/\\n/g, "<br>"); // Replaces \n with breaks for display
+
+        // --- 4. CHART ---
+        const ctx = document.getElementById('journeyChart').getContext('2d');
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: ['2020', '2021', '2022', '2023', '2024 (Peak)', 'Dec 6 2025'],
+                datasets: [{
+                    label: 'Program Difficulty',
+                    data: [60, 65, 70, 80, 98, 20],
+                    borderColor: '#ff7b72', borderDash: [5, 5], tension: 0.4
+                }, {
+                    label: 'Pearl\'s Resilience',
+                    data: [65, 70, 75, 85, 100, 100],
+                    borderColor: '#00ffcc', backgroundColor: 'rgba(0, 255, 204, 0.1)', fill: true, tension: 0.4
+                }]
+            },
+            options: { responsive: true, plugins: { legend: { labels: { color: '#c9d1d9' } } }, scales: { y: { grid: { color: '#30363d' } }, x: { grid: { color: '#30363d' } } } }
+        });
+
+        function celebrate() {
+            const btn = document.querySelector('.deploy-btn');
+            btn.innerText = "CONGRATULATIONS PEARL!";
+            btn.style.color = "#fff"; btn.style.borderColor = "#fff";
+            var duration = 4000; var end = Date.now() + duration;
+            (function frame() {
+                confetti({ particleCount: 5, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#00ffcc', '#ffffff'] });
+                confetti({ particleCount: 5, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#ff7b72', '#ffffff'] });
+                if (Date.now() < end) requestAnimationFrame(frame);
+            }());
+        }
+    </script>
+</body>
+</html>
